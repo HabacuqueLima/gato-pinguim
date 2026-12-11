@@ -70,14 +70,13 @@ function moveCat(){
   const tryDirs=[];
   if(preferred)tryDirs.push(preferred);
   if(cat.dir&&!tryDirs.includes(cat.dir))tryDirs.push(cat.dir);
-  for(const d of Object.keys(DIRS))if(!tryDirs.includes(d))tryDirs.push(d);
   for(const name of tryDirs){
     const d=DIRS[name],nx=cat.x+d.x,ny=cat.y+d.y;
     if(isWall(nx,ny))continue;
     const egg=eggAt(nx,ny);
     if(egg&&!egg.cracked){
-      if(egg.bumpedAt===null){egg.bumpedAt=elapsed;cat.blockedTimer=.36;toast='OVO NO CAMINHO!';toastTimer=.7}
-      continue;
+      if(egg.bumpedAt===null){egg.bumpedAt=elapsed;cat.blockedTimer=.42;toast='OVO NO CAMINHO!';toastTimer=.7}
+      return;
     }
     cat.x=nx;cat.y=ny;cat.dir=name;
     if(pellets[ny][nx]){pellets[ny][nx]=false;score+=10}
@@ -93,7 +92,7 @@ function movePenguin(p){
   for(const [name,d] of Object.entries(DIRS)){
     const nx=p.x+d.x,ny=p.y+d.y;
     if(!isWall(nx,ny)&&!penguinAt(nx,ny)&&!(cat.x===nx&&cat.y===ny)){
-      options.push({name,x:nx,y:ny,dist:dist[ny][nx]+Math.random()*1.8+(name===p.dir?.35:0)});
+      options.push({name,x:nx,y:ny,dist:dist[ny][nx]+Math.random()*1.8+(name===p.dir ? .35 : 0)});
     }
   }
   if(!options.length)return;
