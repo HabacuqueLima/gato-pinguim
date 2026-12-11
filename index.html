@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#101923">
+  <title>GATO & PINGUINS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="cabinet">
+    <header class="masthead">
+      <div class="logo">GATO <span>&</span> PINGUINS</div>
+      <div class="edition">LABIRINTO Nº 001 <i>★</i> ARCADE EDITION</div>
+    </header>
+
+    <section class="game-shell">
+      <div class="hud">
+        <div><small>PONTOS</small><strong id="score">00000</strong></div>
+        <div class="middle"><small>PINGUINS RESTANTES</small><strong id="remaining">04</strong></div>
+        <div class="right"><small>TEMPO</small><strong id="time">00:00</strong></div>
+      </div>
+      <div class="screen">
+        <canvas id="game" width="840" height="680" aria-label="Labirinto do gato e dos pinguins"></canvas>
+        <div id="overlay" class="overlay">
+          <div class="stamp">UMA PERSEGUIÇÃO POLAR</div>
+          <h1>GATO <span>&</span><br>PINGUINS</h1>
+          <p>Entre no labirinto, alcance os pinguins<br>e cuidado com os ovos pelo caminho.</p>
+          <button id="start">COMEÇAR</button>
+          <div class="instructions">SETAS / WASD PARA ANDAR</div>
+        </div>
+      </div>
+      <div class="controls" aria-label="Controles direcionais">
+        <button data-dir="up" aria-label="Cima">▲</button>
+        <div><button data-dir="left" aria-label="Esquerda">◀</button><button data-dir="down" aria-label="Baixo">▼</button><button data-dir="right" aria-label="Direita">▶</button></div>
+      </div>
+      <footer><span>O GATO É RÁPIDO. OS OVOS SÃO TEIMOSOS.</span><span>© GATO & PINGUINS</span></footer>
+    </section>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
