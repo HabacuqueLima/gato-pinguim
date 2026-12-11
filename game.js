@@ -8,7 +8,7 @@ const overlay=document.getElementById('overlay');
 const startButton=document.getElementById('start');
 const COLS=21,ROWS=17,TILE=40,W=COLS*TILE,H=ROWS*TILE;
 const DIRS={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
-const keys={};
+const moveQueue=[];
 let maze=[],pellets=[],eggs=[],penguins=[],cat=null;
 let mode='title',score=0,elapsed=0,lastFrame=0,toast='',toastTimer=0;
 let lastSecond=-1;
@@ -40,7 +40,7 @@ function isWall(x,y){return x<0||y<0||x>=COLS||y>=ROWS||maze[y][x]===1}
 function eggAt(x,y){return eggs.find(e=>e.x===x&&e.y===y)}
 function penguinAt(x,y){return penguins.find(p=>p.alive&&!p.melting&&p.x===x&&p.y===y)}
 function reset(){
-  makeMaze();eggs=[];score=0;elapsed=0;lastSecond=-1;toast='';toastTimer=0;
+  makeMaze();eggs=[];moveQueue.length=0;score=0;elapsed=0;lastSecond=-1;toast='';toastTimer=0;
   cat={x:1,y:1,dir:'right',moveTimer:0,blockedTimer:0};
   const starts=[[19,15],[19,1],[1,15],[11,9]];
   penguins=starts.map(([x,y],i)=>({x,y,id:i,alive:true,melting:false,meltTime:0,moveTimer:.4+i*.16,eggTimer:2.8+i*.55,prevX:x,prevY:y,dir:'left'}));
@@ -64,26 +64,25 @@ function distanceMap(sx,sy){
   }
   return dist;
 }
-function moveCat(){
-  if(cat.blockedTimer>0){cat.blockedTimer=0;return}
-  const preferred=Object.keys(DIRS).find(k=>keys[k]);
-  const tryDirs=[];
-  if(preferred)tryDirs.push(preferred);
-  if(cat.dir&&!tryDirs.includes(cat.dir))tryDirs.push(cat.dir);
-  for(const name of tryDirs){
-    const d=DIRS[name],nx=cat.x+d.x,ny=cat.y+d.y;
-    if(isWall(nx,ny))continue;
-    const egg=eggAt(nx,ny);
-    if(egg&&!egg.cracked){
-      if(egg.bumpedAt===null){egg.bumpedAt=elapsed;cat.blockedTimer=.42;toast='OVO NO CAMINHO!';toastTimer=.7}
-      return;
-    }
-    cat.x=nx;cat.y=ny;cat.dir=name;
-    if(pellets[ny][nx]){pellets[ny][nx]=false;score+=10}
-    const prey=penguinAt(nx,ny);
-    if(prey){prey.melting=true;prey.meltTime=0;score+=250;toast='PLOFT! +250';toastTimer=1.1}
+function moveCat(name){
+  if(!name||!DIRS[name])return;
+  const d=DIRS[name],nx=cat.x+d.x,ny=cat.y+d.y;
+  // One input advances exactly one cell. No automatic forward movement.
+  if(isWall(nx,ny))return;
+  const egg=eggAt(nx,ny);
+  if(egg&&!egg.cracked){
+    if(egg.bumpedAt===null){egg.bumpedAt=elapsed;toast='OVO NO CAMINHO!';toastTimer=.7}
     return;
   }
+  cat.x=nx;cat.y=ny;cat.dir=name;
+  if(pellets[ny][nx]){pellets[ny][nx]=false;score+=10}
+  const prey=penguinAt(nx,ny);
+  if(prey){prey.melting=true;prey.meltTime=0;score+=250;toast='PLOFT! +250';toastTimer=1.1}
+}
+function queueMove(direction){
+  if(mode!=='play')return;
+  // Each fresh key press/tap queues one square, never a continuous glide.
+  if(moveQueue.length<3)moveQueue.push(direction);
 }
 function movePenguin(p){
   if(!p.alive||p.melting)return;
@@ -109,8 +108,11 @@ function layEgg(p){
 function update(dt){
   if(mode!=='play')return;
   elapsed+=dt;
-  cat.moveTimer-=dt;cat.blockedTimer-=dt;
-  if(cat.moveTimer<=0){moveCat();cat.moveTimer=.135+(cat.blockedTimer>0?.36:0)}
+  cat.moveTimer-=dt;
+  if(cat.moveTimer<=0&&moveQueue.length){
+    moveCat(moveQueue.shift());
+    cat.moveTimer=.14;
+  }
   for(const egg of eggs){
     if(egg.bumpedAt!==null&&elapsed-egg.bumpedAt>=.42)egg.cracked=true;
   }
@@ -213,18 +215,13 @@ startButton.addEventListener('click',reset);
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
  const map={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
- if(map[k]){keys[map[k]]=true;e.preventDefault()}
-});
-window.addEventListener('keyup',e=>{
- const k=e.key.toLowerCase();
- const map={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
- if(map[k])keys[map[k]]=false;
+ if(map[k]){
+   e.preventDefault();
+   if(!e.repeat)queueMove(map[k]);
+ }
 });
 document.querySelectorAll('[data-dir]').forEach(button=>{
- const dir=button.dataset.dir;
- button.addEventListener('pointerdown',e=>{e.preventDefault();keys[dir]=true;button.setPointerCapture(e.pointerId)});
- const release=()=>keys[dir]=false;
- button.addEventListener('pointerup',release);button.addEventListener('pointercancel',release);button.addEventListener('lostpointercapture',release);
+ button.addEventListener('click',()=>queueMove(button.dataset.dir));
 });
 makeMaze();cat={x:1,y:1,dir:'right'};penguins=[[19,15],[19,1],[1,15],[11,9]].map(([x,y],id)=>({x,y,id,alive:true,melting:false}));eggs=[];
 requestAnimationFrame(frame);
