@@ -429,9 +429,11 @@ window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
  const map={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
  if(map[k]){
-   unlockAudio();
    e.preventDefault();
-   if(!e.repeat)queueMove(map[k]);
+   if(!e.repeat){
+     unlockAudio();
+     queueMove(map[k]);
+   }
  }
 });
 // Touch controls: one pointer press moves exactly one tile.
