@@ -4,7 +4,7 @@ Um jogo de labirinto arcade para navegador. Controle o gato, persiga os pinguins
 
 ## Como jogar
 - **Cada toque/pressionamento** nas setas ou em **W A S D** move o gato exatamente **uma casa**. Para andar várias casas, pressione repetidamente.
-- No celular, cada toque em um botão direcional avança uma casa.
+- Em smartphones e tablets, use as setas grandes na tela: cada toque avança uma casa. Também é possível deslizar o dedo sobre o labirinto para mover uma casa na direção do gesto.
 - Encoste nos pinguins para capturá-los: eles derretem em uma poça gelada.
 - O gato começa com **7 vidas**, mostradas como corações no HUD. Encostar em um ovo tira **1 vida** (cada ovo só causa dano uma vez); com zero vidas, a partida termina.
 - Os pinguins deixam ovos pelo caminho. Cada ovo dura **5 segundos**; depois de bater nele, o ovo racha e o gato pode atravessar.
