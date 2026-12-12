@@ -14,7 +14,7 @@ const moveQueue=[];
 let maze=[],pellets=[],eggs=[],penguins=[],cat=null;
 let mode='title',score=0,lives=7,elapsed=0,lastFrame=0,toast='',toastTimer=0;
 let lastSecond=-1;
-let soundEnabled=true,audioCtx=null,noiseBuffer=null,audioResumePromise=null;
+let soundEnabled=true,audioCtx=null,noiseBuffer=null,audioResumePromise=null,audioPrimed=false;
 
 function createAudioContext(){
   if(!soundEnabled)return null;
@@ -22,7 +22,8 @@ function createAudioContext(){
   if(!AudioContextClass)return null;
   try{
     if(!audioCtx){
-      audioCtx=new AudioContextClass();
+      try{audioCtx=new AudioContextClass({latencyHint:'interactive'})}
+      catch(error){audioCtx=new AudioContextClass()}
       noiseBuffer=audioCtx.createBuffer(1,Math.ceil(audioCtx.sampleRate*.35),audioCtx.sampleRate);
       const data=noiseBuffer.getChannelData(0);
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
@@ -33,13 +34,27 @@ function createAudioContext(){
 function unlockAudio(){
   const ac=createAudioContext();
   if(!ac)return Promise.resolve(null);
+
+  // iOS Safari is more reliable when a source is actually started in the
+  // same user gesture that creates/resumes the AudioContext.
+  if(!audioPrimed){
+    try{
+      const osc=ac.createOscillator(),gain=ac.createGain();
+      gain.gain.setValueAtTime(.00001,ac.currentTime);
+      osc.connect(gain);gain.connect(ac.destination);
+      osc.start();osc.stop(ac.currentTime+.04);
+      audioPrimed=true;
+    }catch(error){}
+  }
+
   if(ac.state==='running')return Promise.resolve(ac);
   if(!audioResumePromise){
     try{
       audioResumePromise=Promise.resolve(ac.resume()).then(()=>{
         return ac.state==='running'?ac:null;
-      }).catch(()=>null);
-      audioResumePromise.then(()=>{audioResumePromise=null;});
+      }).catch(()=>null).finally(()=>{
+        audioResumePromise=null;
+      });
     }catch(error){
       audioResumePromise=null;
       return Promise.resolve(null);
@@ -51,69 +66,59 @@ function withAudio(callback){
   const ac=createAudioContext();
   if(!ac)return;
   if(ac.state==='running'){callback(ac);return}
-  // On iOS, resume must be initiated by a real tap. Queue the sound until
-  // that resume promise has completed instead of scheduling into a suspended context.
   unlockAudio().then(active=>{
     if(active&&soundEnabled)callback(active);
   });
 }
-function tone(freq,duration,type='square',volume=.035,slideTo=null,delay=0){
-  withAudio(ac=>{
-    const start=ac.currentTime+delay;
-    const osc=ac.createOscillator(),env=ac.createGain();
-    osc.type=type;osc.frequency.setValueAtTime(freq,start);
-    if(slideTo&&slideTo>0)osc.frequency.exponentialRampToValueAtTime(slideTo,start+duration);
-    env.gain.setValueAtTime(.0001,start);
-    env.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.012);
-    env.gain.exponentialRampToValueAtTime(.0001,start+duration);
-    osc.connect(env);env.connect(ac.destination);
-    osc.start(start);osc.stop(start+duration+.025);
-  });
-}
-function noise(duration,volume=.08,cutoff=1200,delay=0){
-  withAudio(ac=>{
-    if(!noiseBuffer)return;
-    const start=ac.currentTime+delay;
-    const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),env=ac.createGain();
-    src.buffer=noiseBuffer;filter.type='lowpass';filter.frequency.setValueAtTime(cutoff,start);
-    env.gain.setValueAtTime(.0001,start);
-    env.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.008);
-    env.gain.exponentialRampToValueAtTime(.0001,start+duration);
-    src.connect(filter);filter.connect(env);env.connect(ac.destination);
-    src.start(start);src.stop(start+duration+.02);
+function playTestSound(){
+  const ac=createAudioContext();
+  if(!ac)return;
+  // Called only from the explicit TESTAR SOM button, so the audible
+  // test tones are started directly inside the user's tap handler.
+  unlockAudio();
+  const base=ac.currentTime;
+  [660,880,1047].forEach((freq,index)=>{
+    const start=base+index*.18,osc=ac.createOscillator(),gain=ac.createGain();
+    osc.type='sine';
+    osc.frequency.setValueAtTime(freq,start);
+    gain.gain.setValueAtTime(.0001,start);
+    gain.gain.exponentialRampToValueAtTime(.16,start+.012);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+.14);
+    osc.connect(gain);gain.connect(ac.destination);
+    osc.start(start);osc.stop(start+.16);
   });
 }
 function sfxMove(){
   const pitch=205+((cat.x+cat.y)%4)*24;
-  tone(pitch,.045,'square',.018,pitch*.82);
+  tone(pitch,.055,'square',.055,pitch*.78);
 }
 function sfxEggLay(){
-  tone(540,.09,'sine',.032,350);
-  tone(245,.12,'triangle',.018,null,.045);
+  tone(540,.11,'sine',.075,350);
+  tone(245,.14,'triangle',.05,null,.045);
 }
 function sfxEggHit(){
-  noise(.13,.12,850);
-  tone(185,.18,'triangle',.045,82);
+  noise(.16,.2,850);
+  tone(185,.2,'triangle',.09,82);
 }
 function sfxEggCrack(){
-  noise(.105,.075,2400);
-  tone(760,.075,'square',.026,330);
+  noise(.12,.14,2400);
+  tone(760,.09,'square',.065,330);
 }
 function sfxLifeLost(){
-  tone(410,.16,'sawtooth',.045,210);
-  tone(175,.28,'triangle',.06,75,.1);
+  tone(410,.18,'sawtooth',.085,210);
+  tone(175,.3,'triangle',.11,75,.1);
 }
 function sfxCapture(){
-  noise(.2,.11,620);
-  tone(610,.32,'triangle',.05,105);
-  tone(270,.22,'sine',.025,90,.06);
+  noise(.23,.18,620);
+  tone(610,.34,'triangle',.09,105);
+  tone(270,.24,'sine',.055,90,.06);
 }
 function sfxStart(){
-  [330,440,554,740].forEach((f,i)=>tone(f,.12,'square',.035,null,i*.09));
+  [330,440,554,740].forEach((f,i)=>tone(f,.14,'square',.075,null,i*.11));
 }
 function sfxEndGame(won){
   const notes=won?[523,659,784,1047]:[440,349,262,165];
-  notes.forEach((f,i)=>tone(f,.22,won?'square':'triangle',won?.045:.055,null,i*.16));
+  notes.forEach((f,i)=>tone(f,.24,won?'square':'triangle',won?.085:.095,null,i*.18));
 }
 function startGame(){
   unlockAudio();
@@ -125,7 +130,19 @@ if(soundToggle){
     soundEnabled=!soundEnabled;
     soundToggle.textContent=soundEnabled?'♪ SOM: ON':'♪ SOM: OFF';
     soundToggle.setAttribute('aria-pressed',String(soundEnabled));
-    if(soundEnabled){unlockAudio();tone(660,.09,'sine',.035)}
+    if(soundEnabled)playTestSound();
+  });
+}
+const testSoundButton=document.getElementById('audio-test');
+if(testSoundButton){
+  testSoundButton.addEventListener('click',()=>{
+    if(!soundEnabled){
+      soundEnabled=true;
+      if(soundToggle){soundToggle.textContent='♪ SOM: ON';soundToggle.setAttribute('aria-pressed','true')}
+    }
+    playTestSound();
+    testSoundButton.textContent='♪ TESTE TOCADO';
+    window.setTimeout(()=>{testSoundButton.textContent='TESTAR SOM'},1400);
   });
 }
 
