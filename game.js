@@ -7,12 +7,98 @@ const timeEl=document.getElementById('time');
 const livesEl=document.getElementById('lives');
 const overlay=document.getElementById('overlay');
 const startButton=document.getElementById('start');
+const soundToggle=document.getElementById('sound-toggle');
 const COLS=21,ROWS=17,TILE=40,W=COLS*TILE,H=ROWS*TILE,TUNNEL_Y=8;
 const DIRS={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 const moveQueue=[];
 let maze=[],pellets=[],eggs=[],penguins=[],cat=null;
 let mode='title',score=0,lives=7,elapsed=0,lastFrame=0,toast='',toastTimer=0;
 let lastSecond=-1;
+let soundEnabled=true,audioCtx=null,noiseBuffer=null;
+
+function getAudio(){
+  if(!soundEnabled)return null;
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)return null;
+  try{
+    if(!audioCtx){
+      audioCtx=new AudioContextClass();
+      noiseBuffer=audioCtx.createBuffer(1,Math.ceil(audioCtx.sampleRate*.35),audioCtx.sampleRate);
+      const data=noiseBuffer.getChannelData(0);
+      for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+    }
+    if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+    return audioCtx;
+  }catch(error){return null}
+}
+function tone(freq,duration,type='square',volume=.035,slideTo=null,delay=0){
+  const ac=getAudio();if(!ac)return;
+  const start=ac.currentTime+delay;
+  const osc=ac.createOscillator(),env=ac.createGain();
+  osc.type=type;osc.frequency.setValueAtTime(freq,start);
+  if(slideTo&&slideTo>0)osc.frequency.exponentialRampToValueAtTime(slideTo,start+duration);
+  env.gain.setValueAtTime(.0001,start);
+  env.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.012);
+  env.gain.exponentialRampToValueAtTime(.0001,start+duration);
+  osc.connect(env);env.connect(ac.destination);
+  osc.start(start);osc.stop(start+duration+.025);
+}
+function noise(duration,volume=.08,cutoff=1200,delay=0){
+  const ac=getAudio();if(!ac||!noiseBuffer)return;
+  const start=ac.currentTime+delay;
+  const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),env=ac.createGain();
+  src.buffer=noiseBuffer;filter.type='lowpass';filter.frequency.setValueAtTime(cutoff,start);
+  env.gain.setValueAtTime(.0001,start);
+  env.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.008);
+  env.gain.exponentialRampToValueAtTime(.0001,start+duration);
+  src.connect(filter);filter.connect(env);env.connect(ac.destination);
+  src.start(start);src.stop(start+duration+.02);
+}
+function sfxMove(){
+  const pitch=205+((cat.x+cat.y)%4)*24;
+  tone(pitch,.045,'square',.018,pitch*.82);
+}
+function sfxEggLay(){
+  tone(540,.09,'sine',.032,350);
+  tone(245,.12,'triangle',.018,null,.045);
+}
+function sfxEggHit(){
+  noise(.13,.12,850);
+  tone(185,.18,'triangle',.045,82);
+}
+function sfxEggCrack(){
+  noise(.105,.075,2400);
+  tone(760,.075,'square',.026,330);
+}
+function sfxLifeLost(){
+  tone(410,.16,'sawtooth',.045,210);
+  tone(175,.28,'triangle',.06,75,.1);
+}
+function sfxCapture(){
+  noise(.2,.11,620);
+  tone(610,.32,'triangle',.05,105);
+  tone(270,.22,'sine',.025,90,.06);
+}
+function sfxStart(){
+  [330,440,554,740].forEach((f,i)=>tone(f,.12,'square',.035,null,i*.09));
+}
+function sfxEndGame(won){
+  const notes=won?[523,659,784,1047]:[440,349,262,165];
+  notes.forEach((f,i)=>tone(f,.22,won?'square':'triangle',won?.045:.055,null,i*.16));
+}
+function startGame(){
+  getAudio();
+  reset();
+  sfxStart();
+}
+if(soundToggle){
+  soundToggle.addEventListener('click',()=>{
+    soundEnabled=!soundEnabled;
+    soundToggle.textContent=soundEnabled?'♪ SOM: ON':'♪ SOM: OFF';
+    soundToggle.setAttribute('aria-pressed',String(soundEnabled));
+    if(soundEnabled){getAudio();tone(660,.09,'sine',.035)}
+  });
+}
 
 function makeMaze(){
   maze=Array.from({length:ROWS},()=>Array(COLS).fill(1));
@@ -71,6 +157,7 @@ function updateHud(){
 }
 function endGame(result){
   mode=result;
+  sfxEndGame(result==='win');
   moveQueue.length=0;
   overlay.classList.remove('hidden');
   const won=result==='win';
@@ -80,7 +167,7 @@ function endGame(result){
     '<br>Pontuação: '+String(score).padStart(5,'0')+' · Tempo: '+timeEl.textContent+'</p>'+
     '<button id="restart">JOGAR DE NOVO</button>'+
     '<div class="instructions">O LABIRINTO MUDA A CADA PARTIDA</div>';
-  document.getElementById('restart').addEventListener('click',reset);
+  document.getElementById('restart').addEventListener('click',startGame);
 }
 function distanceMap(sx,sy){
   const dist=Array.from({length:ROWS},()=>Array(COLS).fill(999));
@@ -109,15 +196,18 @@ function moveCat(name){
       egg.bumpedAt=elapsed;
       lives=Math.max(0,lives-1);
       updateHud();
+      sfxEggHit();
+      sfxLifeLost();
       toast='OVO! -1 VIDA';toastTimer=.9;
       if(lives===0){endGame('lose');return}
     }
     return;
   }
   cat.x=nx;cat.y=ny;cat.dir=name;
+  sfxMove();
   if(pellets[ny][nx]){pellets[ny][nx]=false;score+=10}
   const prey=penguinAt(nx,ny);
-  if(prey){prey.melting=true;prey.meltTime=0;score+=250;toast='PLOFT! +250';toastTimer=1.1}
+  if(prey){prey.melting=true;prey.meltTime=0;score+=250;sfxCapture();toast='PLOFT! +250';toastTimer=1.1}
 }
 function queueMove(direction){
   if(mode!=='play')return;
@@ -150,6 +240,7 @@ function layEgg(p){
   const x=p.prevX,y=p.prevY;
   if(isWall(x,y)|| (cat.x===x&&cat.y===y)||eggAt(x,y)||penguinAt(x,y))return;
   eggs.push({x,y,laidAt:elapsed,expiresAt:elapsed+5,bumpedAt:null,cracked:false});
+  sfxEggLay();
   toast='UM OVO NO CAMINHO';toastTimer=.85;
 }
 function update(dt){
@@ -162,7 +253,9 @@ function update(dt){
     if(mode!=='play')return;
   }
   for(const egg of eggs){
-    if(egg.bumpedAt!==null&&elapsed-egg.bumpedAt>=.42)egg.cracked=true;
+    if(!egg.cracked&&egg.bumpedAt!==null&&elapsed-egg.bumpedAt>=.42){
+      egg.cracked=true;sfxEggCrack();
+    }
   }
   eggs=eggs.filter(e=>elapsed<e.expiresAt);
   for(const p of penguins){
@@ -173,7 +266,7 @@ function update(dt){
       if(p.moveTimer<=0){movePenguin(p);p.moveTimer=.24+Math.random()*.11}
       p.eggTimer-=dt;
       if(p.eggTimer<=0){layEgg(p);p.eggTimer=3.5+Math.random()*1.8}
-      if(cat.x===p.x&&cat.y===p.y){p.melting=true;p.meltTime=0;score+=250;toast='PLOFT! +250';toastTimer=1.1}
+      if(cat.x===p.x&&cat.y===p.y){p.melting=true;p.meltTime=0;score+=250;sfxCapture();toast='PLOFT! +250';toastTimer=1.1}
     }
   }
   if(toastTimer>0)toastTimer-=dt;
@@ -259,7 +352,7 @@ function frame(t){
  if(mode==='play')update(dt);
  draw();requestAnimationFrame(frame);
 }
-startButton.addEventListener('click',reset);
+startButton.addEventListener('click',startGame);
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
  const map={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
