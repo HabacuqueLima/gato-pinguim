@@ -14,7 +14,7 @@ const moveQueue=[];
 let maze=[],pellets=[],eggs=[],penguins=[],cat=null;
 let mode='title',score=0,lives=7,elapsed=0,lastFrame=0,toast='',toastTimer=0;
 let lastSecond=-1;
-let soundEnabled=true,audioCtx=null,noiseBuffer=null,audioPrimed=false;
+let soundEnabled=true,audioCtx=null,noiseBuffer=null,audioPrimed=false,audioResumeRequested=false;
 
 function createAudioContext(){
   if(!soundEnabled)return null;
@@ -27,6 +27,10 @@ function createAudioContext(){
       noiseBuffer=audioCtx.createBuffer(1,Math.ceil(audioCtx.sampleRate*.35),audioCtx.sampleRate);
       const data=noiseBuffer.getChannelData(0);
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+    }
+    if(!audioCtx.__stateListenerAdded){
+      audioCtx.addEventListener('statechange',()=>{if(audioCtx.state==='running')audioResumeRequested=false});
+      audioCtx.__stateListenerAdded=true;
     }
     return audioCtx;
   }catch(error){return null}
@@ -46,9 +50,15 @@ function unlockAudio(){
       osc.start();osc.stop(ac.currentTime+.03);
       audioPrimed=true;
     }
-    if(ac.state!=='running'){
+    if(ac.state!=='running'&&!audioResumeRequested){
+      audioResumeRequested=true;
       const resumeResult=ac.resume();
-      if(resumeResult&&typeof resumeResult.catch==='function')resumeResult.catch(()=>{});
+      if(resumeResult&&typeof resumeResult.then==='function'){
+        resumeResult.then(()=>{audioResumeRequested=false})
+          .catch(()=>{audioResumeRequested=false});
+      }else{
+        audioResumeRequested=false;
+      }
     }
   }catch(error){}
 }
