@@ -65,9 +65,9 @@ function unlockAudio(){
 
 function withAudio(callback){
   const ac=createAudioContext();
-  if(!ac)return;
-  // Never wait for resume() inside movement/update logic. Audio nodes can be
-  // scheduled synchronously; iOS will render them once the context is active.
+  // Effects are optional: never create or queue audio nodes while iOS is
+  // resuming/suspending the context. The game loop must remain independent.
+  if(!ac||ac.state!=='running')return;
   try{callback(ac)}catch(error){}
 }
 function tone(freq,duration,type='square',volume=.035,slideTo=null,delay=0){
@@ -421,13 +421,9 @@ function frame(t){
  if(mode==='play')update(dt);
  draw();requestAnimationFrame(frame);
 }
-// iOS/iPadOS Safari only starts Web Audio after a user gesture.
-document.addEventListener('touchstart',unlockAudio,{capture:true,passive:true});
-document.addEventListener('pointerdown',unlockAudio,{capture:true,passive:true});
-window.addEventListener('keydown',unlockAudio,{capture:true});
-
-startButton.addEventListener('pointerdown',unlockAudio);
-startButton.addEventListener('touchstart',unlockAudio,{passive:true});
+// Unlock the audio once per intentional control gesture. Avoid duplicate
+// touch + pointer + capture listeners, which can request resume repeatedly
+// on iOS and interfere with the first movement.
 startButton.addEventListener('click',startGame);
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
