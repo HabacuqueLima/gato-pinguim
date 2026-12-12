@@ -13,7 +13,7 @@ Um jogo de labirinto arcade para navegador. Controle o gato, persiga os pinguins
 
 ## Sons
 - Efeitos arcade sintetizados no próprio navegador: passos do gato, ovo sendo posto, impacto no ovo, casca quebrando, captura do pinguim, início de partida, perda de vida e fim de jogo.
-- Use o botão **SOM: ON/OFF** no rodapé para silenciar ou reativar os efeitos. Em iPhone/iPad, o áudio é desbloqueado pelo primeiro toque na tela ou no botão de iniciar; se o navegador suspender o áudio, toque novamente em um controle.
+- Use o botão **SOM: ON/OFF** no rodapé para silenciar ou reativar os efeitos. O botão **TESTAR SOM** toca três notas diretamente no toque, para conferir o áudio do aparelho. Em iPhone/iPad, o áudio é desbloqueado pelo primeiro toque na tela ou no botão de iniciar; se o navegador suspender o áudio, toque novamente em um controle.
 
 ## Rodar
 Abra `index.html` em um navegador. O jogo usa HTML5 Canvas e JavaScript puro, sem dependências ou etapa de build.
