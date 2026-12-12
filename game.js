@@ -4,13 +4,14 @@ const ctx=canvas.getContext('2d');
 const scoreEl=document.getElementById('score');
 const remainingEl=document.getElementById('remaining');
 const timeEl=document.getElementById('time');
+const livesEl=document.getElementById('lives');
 const overlay=document.getElementById('overlay');
 const startButton=document.getElementById('start');
 const COLS=21,ROWS=17,TILE=40,W=COLS*TILE,H=ROWS*TILE;
 const DIRS={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 const moveQueue=[];
 let maze=[],pellets=[],eggs=[],penguins=[],cat=null;
-let mode='title',score=0,elapsed=0,lastFrame=0,toast='',toastTimer=0;
+let mode='title',score=0,lives=7,elapsed=0,lastFrame=0,toast='',toastTimer=0;
 let lastSecond=-1;
 
 function makeMaze(){
@@ -40,7 +41,7 @@ function isWall(x,y){return x<0||y<0||x>=COLS||y>=ROWS||maze[y][x]===1}
 function eggAt(x,y){return eggs.find(e=>e.x===x&&e.y===y)}
 function penguinAt(x,y){return penguins.find(p=>p.alive&&!p.melting&&p.x===x&&p.y===y)}
 function reset(){
-  makeMaze();eggs=[];moveQueue.length=0;score=0;elapsed=0;lastSecond=-1;toast='';toastTimer=0;
+  makeMaze();eggs=[];moveQueue.length=0;score=0;lives=7;elapsed=0;lastSecond=-1;toast='';toastTimer=0;
   cat={x:1,y:1,dir:'right',moveTimer:0,blockedTimer:0};
   const starts=[[19,15],[19,1],[1,15],[11,9]];
   penguins=starts.map(([x,y],i)=>({x,y,id:i,alive:true,melting:false,meltTime:0,moveTimer:.4+i*.16,eggTimer:2.8+i*.55,prevX:x,prevY:y,dir:'left'}));
@@ -51,6 +52,21 @@ function updateHud(){
   remainingEl.textContent=String(penguins.filter(p=>p.alive).length).padStart(2,'0');
   const m=Math.floor(elapsed/60),s=Math.floor(elapsed%60);
   timeEl.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+  livesEl.innerHTML='<span class="heart">♥</span>'.repeat(lives)+'<span class="empty">♡</span>'.repeat(7-lives);
+  livesEl.setAttribute('aria-label',lives+' vidas restantes');
+}
+function endGame(result){
+  mode=result;
+  moveQueue.length=0;
+  overlay.classList.remove('hidden');
+  const won=result==='win';
+  overlay.innerHTML='<div class="stamp">'+(won?'MISSÃO CUMPRIDA':'FIM DE JOGO')+'</div>'+
+    '<h1>'+(won?'QUE BANQUETE!':'SEM VIDAS!')+'</h1>'+
+    '<p>'+(won?'Todos os pinguins foram capturados.':'O gato perdeu suas sete vidas nos ovos dos pinguins.')+
+    '<br>Pontuação: '+String(score).padStart(5,'0')+' · Tempo: '+timeEl.textContent+'</p>'+
+    '<button id="restart">JOGAR DE NOVO</button>'+
+    '<div class="instructions">O LABIRINTO MUDA A CADA PARTIDA</div>';
+  document.getElementById('restart').addEventListener('click',reset);
 }
 function distanceMap(sx,sy){
   const dist=Array.from({length:ROWS},()=>Array(COLS).fill(999));
@@ -71,7 +87,13 @@ function moveCat(name){
   if(isWall(nx,ny))return;
   const egg=eggAt(nx,ny);
   if(egg&&!egg.cracked){
-    if(egg.bumpedAt===null){egg.bumpedAt=elapsed;toast='OVO NO CAMINHO!';toastTimer=.7}
+    if(egg.bumpedAt===null){
+      egg.bumpedAt=elapsed;
+      lives=Math.max(0,lives-1);
+      updateHud();
+      toast='OVO! -1 VIDA';toastTimer=.9;
+      if(lives===0){endGame('lose');return}
+    }
     return;
   }
   cat.x=nx;cat.y=ny;cat.dir=name;
@@ -112,6 +134,7 @@ function update(dt){
   if(cat.moveTimer<=0&&moveQueue.length){
     moveCat(moveQueue.shift());
     cat.moveTimer=.14;
+    if(mode!=='play')return;
   }
   for(const egg of eggs){
     if(egg.bumpedAt!==null&&elapsed-egg.bumpedAt>=.42)egg.cracked=true;
@@ -130,7 +153,7 @@ function update(dt){
   }
   if(toastTimer>0)toastTimer-=dt;
   if(elapsed-lastSecond>=1){lastSecond=Math.floor(elapsed);updateHud()}
-  if(penguins.every(p=>!p.alive)){mode='win';overlay.classList.remove('hidden');overlay.innerHTML='<div class="stamp">MISSÃO CUMPRIDA</div><h1>QUE BANQUETE!</h1><p>Todos os pinguins foram capturados.<br>Pontuação: '+String(score).padStart(5,'0')+' · Tempo: '+timeEl.textContent+'</p><button id="restart">JOGAR DE NOVO</button><div class="instructions">O LABIRINTO MUDA A CADA PARTIDA</div>';document.getElementById('restart').addEventListener('click',reset)}
+  if(penguins.every(p=>!p.alive))endGame('win')
 }
 function drawWall(x,y){
  const px=x*TILE,py=y*TILE;
