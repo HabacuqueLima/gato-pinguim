@@ -11,6 +11,10 @@ Um jogo de labirinto arcade para navegador. Controle o gato, persiga os pinguins
 - O gato começa com **7 vidas**, mostradas como corações no HUD. Encostar em um ovo tira **1 vida** (cada ovo só causa dano uma vez); com zero vidas, a partida termina.
 - Os pinguins deixam ovos pelo caminho. Cada ovo dura **5 segundos**; depois de bater nele, o ovo racha e o gato pode atravessar.
 
+## Sons
+- Efeitos arcade sintetizados no próprio navegador: passos do gato, ovo sendo posto, impacto no ovo, casca quebrando, captura do pinguim, início de partida, perda de vida e fim de jogo.
+- Use o botão **SOM: ON/OFF** no rodapé para silenciar ou reativar os efeitos. O áudio é ativado após a primeira interação do jogador, respeitando as regras dos navegadores.
+
 ## Rodar
 Abra `index.html` em um navegador. O jogo usa HTML5 Canvas e JavaScript puro, sem dependências ou etapa de build.
 
