@@ -14,9 +14,9 @@ const moveQueue=[];
 let maze=[],pellets=[],eggs=[],penguins=[],cat=null;
 let mode='title',score=0,lives=7,elapsed=0,lastFrame=0,toast='',toastTimer=0;
 let lastSecond=-1;
-let soundEnabled=true,audioCtx=null,noiseBuffer=null;
+let soundEnabled=true,audioCtx=null,noiseBuffer=null,audioResumePromise=null;
 
-function getAudio(){
+function createAudioContext(){
   if(!soundEnabled)return null;
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
   if(!AudioContextClass)return null;
@@ -27,32 +27,61 @@ function getAudio(){
       const data=noiseBuffer.getChannelData(0);
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
     }
-    if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
     return audioCtx;
   }catch(error){return null}
 }
+function unlockAudio(){
+  const ac=createAudioContext();
+  if(!ac)return Promise.resolve(null);
+  if(ac.state==='running')return Promise.resolve(ac);
+  if(!audioResumePromise){
+    try{
+      audioResumePromise=Promise.resolve(ac.resume()).then(()=>{
+        return ac.state==='running'?ac:null;
+      }).catch(()=>null);
+      audioResumePromise.then(()=>{audioResumePromise=null;});
+    }catch(error){
+      audioResumePromise=null;
+      return Promise.resolve(null);
+    }
+  }
+  return audioResumePromise;
+}
+function withAudio(callback){
+  const ac=createAudioContext();
+  if(!ac)return;
+  if(ac.state==='running'){callback(ac);return}
+  // On iOS, resume must be initiated by a real tap. Queue the sound until
+  // that resume promise has completed instead of scheduling into a suspended context.
+  unlockAudio().then(active=>{
+    if(active&&soundEnabled)callback(active);
+  });
+}
 function tone(freq,duration,type='square',volume=.035,slideTo=null,delay=0){
-  const ac=getAudio();if(!ac)return;
-  const start=ac.currentTime+delay;
-  const osc=ac.createOscillator(),env=ac.createGain();
-  osc.type=type;osc.frequency.setValueAtTime(freq,start);
-  if(slideTo&&slideTo>0)osc.frequency.exponentialRampToValueAtTime(slideTo,start+duration);
-  env.gain.setValueAtTime(.0001,start);
-  env.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.012);
-  env.gain.exponentialRampToValueAtTime(.0001,start+duration);
-  osc.connect(env);env.connect(ac.destination);
-  osc.start(start);osc.stop(start+duration+.025);
+  withAudio(ac=>{
+    const start=ac.currentTime+delay;
+    const osc=ac.createOscillator(),env=ac.createGain();
+    osc.type=type;osc.frequency.setValueAtTime(freq,start);
+    if(slideTo&&slideTo>0)osc.frequency.exponentialRampToValueAtTime(slideTo,start+duration);
+    env.gain.setValueAtTime(.0001,start);
+    env.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.012);
+    env.gain.exponentialRampToValueAtTime(.0001,start+duration);
+    osc.connect(env);env.connect(ac.destination);
+    osc.start(start);osc.stop(start+duration+.025);
+  });
 }
 function noise(duration,volume=.08,cutoff=1200,delay=0){
-  const ac=getAudio();if(!ac||!noiseBuffer)return;
-  const start=ac.currentTime+delay;
-  const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),env=ac.createGain();
-  src.buffer=noiseBuffer;filter.type='lowpass';filter.frequency.setValueAtTime(cutoff,start);
-  env.gain.setValueAtTime(.0001,start);
-  env.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.008);
-  env.gain.exponentialRampToValueAtTime(.0001,start+duration);
-  src.connect(filter);filter.connect(env);env.connect(ac.destination);
-  src.start(start);src.stop(start+duration+.02);
+  withAudio(ac=>{
+    if(!noiseBuffer)return;
+    const start=ac.currentTime+delay;
+    const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),env=ac.createGain();
+    src.buffer=noiseBuffer;filter.type='lowpass';filter.frequency.setValueAtTime(cutoff,start);
+    env.gain.setValueAtTime(.0001,start);
+    env.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.008);
+    env.gain.exponentialRampToValueAtTime(.0001,start+duration);
+    src.connect(filter);filter.connect(env);env.connect(ac.destination);
+    src.start(start);src.stop(start+duration+.02);
+  });
 }
 function sfxMove(){
   const pitch=205+((cat.x+cat.y)%4)*24;
@@ -87,7 +116,7 @@ function sfxEndGame(won){
   notes.forEach((f,i)=>tone(f,.22,won?'square':'triangle',won?.045:.055,null,i*.16));
 }
 function startGame(){
-  getAudio();
+  unlockAudio();
   reset();
   sfxStart();
 }
@@ -96,7 +125,7 @@ if(soundToggle){
     soundEnabled=!soundEnabled;
     soundToggle.textContent=soundEnabled?'♪ SOM: ON':'♪ SOM: OFF';
     soundToggle.setAttribute('aria-pressed',String(soundEnabled));
-    if(soundEnabled){getAudio();tone(660,.09,'sine',.035)}
+    if(soundEnabled){unlockAudio();tone(660,.09,'sine',.035)}
   });
 }
 
@@ -352,11 +381,19 @@ function frame(t){
  if(mode==='play')update(dt);
  draw();requestAnimationFrame(frame);
 }
+// iOS/iPadOS Safari only starts Web Audio after a user gesture.
+document.addEventListener('touchstart',unlockAudio,{capture:true,passive:true});
+document.addEventListener('pointerdown',unlockAudio,{capture:true,passive:true});
+window.addEventListener('keydown',unlockAudio,{capture:true});
+
+startButton.addEventListener('pointerdown',unlockAudio);
+startButton.addEventListener('touchstart',unlockAudio,{passive:true});
 startButton.addEventListener('click',startGame);
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
  const map={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
  if(map[k]){
+   unlockAudio();
    e.preventDefault();
    if(!e.repeat)queueMove(map[k]);
  }
@@ -364,6 +401,7 @@ window.addEventListener('keydown',e=>{
 // Touch controls: one pointer press moves exactly one tile.
 document.querySelectorAll('[data-dir]').forEach(button=>{
  button.addEventListener('pointerdown',e=>{
+   unlockAudio();
    e.preventDefault();
    queueMove(button.dataset.dir);
  });
@@ -372,6 +410,7 @@ document.querySelectorAll('[data-dir]').forEach(button=>{
 // Swipe anywhere on the board to move one tile in that direction.
 let swipeStart=null;
 canvas.addEventListener('pointerdown',e=>{
+ unlockAudio();
  if(mode!=='play')return;
  swipeStart={x:e.clientX,y:e.clientY};
 });
