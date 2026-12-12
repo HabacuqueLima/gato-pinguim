@@ -7,7 +7,7 @@ const timeEl=document.getElementById('time');
 const livesEl=document.getElementById('lives');
 const overlay=document.getElementById('overlay');
 const startButton=document.getElementById('start');
-const COLS=21,ROWS=17,TILE=40,W=COLS*TILE,H=ROWS*TILE;
+const COLS=21,ROWS=17,TILE=40,W=COLS*TILE,H=ROWS*TILE,TUNNEL_Y=8;
 const DIRS={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 const moveQueue=[];
 let maze=[],pellets=[],eggs=[],penguins=[],cat=null;
@@ -29,6 +29,10 @@ function makeMaze(){
     const nx=cur.x+dx,ny=cur.y+dy;
     maze[cur.y+dy/2][cur.x+dx/2]=0;maze[ny][nx]=0;stack.push({x:nx,y:ny});
   }
+  // Carve a full-width horizontal passage, like the classic Pac-Man side tunnel.
+  // Both ends open to the screen edges and connect to the maze above and below.
+  for(let x=0;x<COLS;x++)maze[TUNNEL_Y][x]=0;
+
   // A few extra openings make the routes less predictable.
   for(let i=0;i<18;i++){
     const x=2+Math.floor(Math.random()*(COLS-4));
@@ -38,13 +42,23 @@ function makeMaze(){
   pellets=Array.from({length:ROWS},(_,y)=>Array.from({length:COLS},(_,x)=>maze[y][x]===0 && !(x===1&&y===1)));
 }
 function isWall(x,y){return x<0||y<0||x>=COLS||y>=ROWS||maze[y][x]===1}
+function nextCell(x,y,direction){
+  const d=DIRS[direction];
+  if(!d)return null;
+  let nx=x+d.x,ny=y+d.y;
+  // Wrap from one side of the screen to the other through the horizontal tunnel.
+  if(y===TUNNEL_Y&&d.y===0&&nx<0)nx=COLS-1;
+  else if(y===TUNNEL_Y&&d.y===0&&nx>=COLS)nx=0;
+  if(isWall(nx,ny))return null;
+  return {x:nx,y:ny};
+}
 function eggAt(x,y){return eggs.find(e=>e.x===x&&e.y===y)}
 function penguinAt(x,y){return penguins.find(p=>p.alive&&!p.melting&&p.x===x&&p.y===y)}
 function reset(){
   makeMaze();eggs=[];moveQueue.length=0;score=0;lives=7;elapsed=0;lastSecond=-1;toast='';toastTimer=0;
   cat={x:1,y:1,dir:'right',moveTimer:0,blockedTimer:0};
   const starts=[[19,15],[19,1],[1,15],[11,9]];
-  penguins=starts.map(([x,y],i)=>({x,y,id:i,alive:true,melting:false,meltTime:0,moveTimer:.4+i*.16,eggTimer:2.8+i*.55,prevX:x,prevY:y,dir:'left'}));
+  penguins=starts.map(([x,y],i)=>({x,y,id:i,alive:true,melting:false,meltTime:0,moveTimer:.18+i*.07,eggTimer:2.8+i*.55,prevX:x,prevY:y,dir:'left'}));
   mode='play';overlay.classList.add('hidden');updateHud();
 }
 function updateHud(){
@@ -73,18 +87,22 @@ function distanceMap(sx,sy){
   const q=[[sx,sy]];dist[sy][sx]=0;
   for(let i=0;i<q.length;i++){
     const [x,y]=q[i];
-    for(const d of Object.values(DIRS)){
-      const nx=x+d.x,ny=y+d.y;
-      if(!isWall(nx,ny)&&dist[ny][nx]===999){dist[ny][nx]=dist[y][x]+1;q.push([nx,ny])}
+    for(const name of Object.keys(DIRS)){
+      const next=nextCell(x,y,name);
+      if(next&&dist[next.y][next.x]===999){
+        dist[next.y][next.x]=dist[y][x]+1;
+        q.push([next.x,next.y]);
+      }
     }
   }
   return dist;
 }
 function moveCat(name){
   if(!name||!DIRS[name])return;
-  const d=DIRS[name],nx=cat.x+d.x,ny=cat.y+d.y;
-  // One input advances exactly one cell. No automatic forward movement.
-  if(isWall(nx,ny))return;
+  // One input advances exactly one cell. The tunnel wraps at the screen edges.
+  const next=nextCell(cat.x,cat.y,name);
+  if(!next)return;
+  const nx=next.x,ny=next.y;
   const egg=eggAt(nx,ny);
   if(egg&&!egg.cracked){
     if(egg.bumpedAt===null){
@@ -110,14 +128,21 @@ function movePenguin(p){
   if(!p.alive||p.melting)return;
   const dist=distanceMap(cat.x,cat.y);
   const options=[];
-  for(const [name,d] of Object.entries(DIRS)){
-    const nx=p.x+d.x,ny=p.y+d.y;
-    if(!isWall(nx,ny)&&!penguinAt(nx,ny)&&!(cat.x===nx&&cat.y===ny)){
-      options.push({name,x:nx,y:ny,dist:dist[ny][nx]+Math.random()*1.8+(name===p.dir ? .35 : 0)});
-    }
+  for(const name of Object.keys(DIRS)){
+    const next=nextCell(p.x,p.y,name);
+    if(!next||penguinAt(next.x,next.y)||(cat.x===next.x&&cat.y===next.y))continue;
+    const reversing=next.x===p.prevX&&next.y===p.prevY;
+    const stayingOnCourse=name===p.dir;
+    const danger=dist[p.y][p.x]<=5;
+    // Away from the cat, penguins roam and keep moving through the maze.
+    // When the cat gets close, they strongly prefer steps that create distance.
+    let weight=Math.random()*3.4+(stayingOnCourse?1.15:0)-(reversing?1.0:0);
+    if(danger)weight+=Math.min(dist[next.y][next.x],30)*1.15;
+    else weight+=Math.min(dist[next.y][next.x],12)*.06;
+    options.push({name,x:next.x,y:next.y,weight});
   }
   if(!options.length)return;
-  options.sort((a,b)=>b.dist-a.dist);
+  options.sort((a,b)=>b.weight-a.weight);
   const choice=options[0];
   p.prevX=p.x;p.prevY=p.y;p.x=choice.x;p.y=choice.y;p.dir=choice.name;
 }
@@ -145,7 +170,7 @@ function update(dt){
     if(p.melting){p.meltTime+=dt;if(p.meltTime>.72){p.alive=false;continue} }
     else{
       p.moveTimer-=dt;
-      if(p.moveTimer<=0){movePenguin(p);p.moveTimer=.52+Math.random()*.2}
+      if(p.moveTimer<=0){movePenguin(p);p.moveTimer=.24+Math.random()*.11}
       p.eggTimer-=dt;
       if(p.eggTimer<=0){layEgg(p);p.eggTimer=3.5+Math.random()*1.8}
       if(cat.x===p.x&&cat.y===p.y){p.melting=true;p.meltTime=0;score+=250;toast='PLOFT! +250';toastTimer=1.1}
@@ -168,7 +193,7 @@ function drawMaze(){
    if(maze[y][x]===1)drawWall(x,y);
    else{
      const px=x*TILE,py=y*TILE;
-     ctx.fillStyle=(x+y)%2?'#e7e4d5':'#e3e0d0';ctx.fillRect(px,py,TILE,TILE);
+     ctx.fillStyle=(y===TUNNEL_Y&&(x===0||x===COLS-1))?'#b9d9d4':((x+y)%2?'#e7e4d5':'#e3e0d0');ctx.fillRect(px,py,TILE,TILE);
      if(pellets[y]&&pellets[y][x]){
        ctx.fillStyle='#9ba8a0';ctx.beginPath();ctx.arc(px+20,py+20,2.2,0,Math.PI*2);ctx.fill();
      }
