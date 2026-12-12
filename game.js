@@ -243,9 +243,29 @@ window.addEventListener('keydown',e=>{
    if(!e.repeat)queueMove(map[k]);
  }
 });
+// Touch controls: one pointer press moves exactly one tile.
 document.querySelectorAll('[data-dir]').forEach(button=>{
- button.addEventListener('click',()=>queueMove(button.dataset.dir));
+ button.addEventListener('pointerdown',e=>{
+   e.preventDefault();
+   queueMove(button.dataset.dir);
+ });
 });
+
+// Swipe anywhere on the board to move one tile in that direction.
+let swipeStart=null;
+canvas.addEventListener('pointerdown',e=>{
+ if(mode!=='play')return;
+ swipeStart={x:e.clientX,y:e.clientY};
+});
+canvas.addEventListener('pointerup',e=>{
+ if(!swipeStart)return;
+ const dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y;
+ swipeStart=null;
+ if(Math.max(Math.abs(dx),Math.abs(dy))<22)return;
+ if(Math.abs(dx)>Math.abs(dy))queueMove(dx>0?'right':'left');
+ else queueMove(dy>0?'down':'up');
+});
+canvas.addEventListener('pointercancel',()=>{swipeStart=null});
 makeMaze();cat={x:1,y:1,dir:'right'};penguins=[[19,15],[19,1],[1,15],[11,9]].map(([x,y],id)=>({x,y,id,alive:true,melting:false}));eggs=[];
 requestAnimationFrame(frame);
 })();
