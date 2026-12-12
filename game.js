@@ -14,7 +14,7 @@ const moveQueue=[];
 let maze=[],pellets=[],eggs=[],penguins=[],cat=null;
 let mode='title',score=0,lives=7,elapsed=0,lastFrame=0,toast='',toastTimer=0;
 let lastSecond=-1;
-let soundEnabled=true,audioCtx=null,noiseBuffer=null,audioResumePromise=null,audioPrimed=false;
+let soundEnabled=true,audioCtx=null,noiseBuffer=null,audioPrimed=false;
 
 function createAudioContext(){
   if(!soundEnabled)return null;
@@ -31,56 +31,69 @@ function createAudioContext(){
     return audioCtx;
   }catch(error){return null}
 }
+
+// This function is called only in a real user gesture (tap or key press).
+// Keep it synchronous: some iOS versions can stall if resume promises are
+// chained repeatedly while the game loop is moving.
 function unlockAudio(){
   const ac=createAudioContext();
-  if(!ac)return Promise.resolve(null);
-
-  // iOS Safari is more reliable when a source is actually started in the
-  // same user gesture that creates/resumes the AudioContext.
-  if(!audioPrimed){
-    try{
+  if(!ac)return;
+  try{
+    if(!audioPrimed){
       const osc=ac.createOscillator(),gain=ac.createGain();
-      gain.gain.setValueAtTime(.00001,ac.currentTime);
+      gain.gain.value=.00001;
       osc.connect(gain);gain.connect(ac.destination);
-      osc.start();osc.stop(ac.currentTime+.04);
+      osc.start();osc.stop(ac.currentTime+.03);
       audioPrimed=true;
-    }catch(error){}
-  }
-
-  if(ac.state==='running')return Promise.resolve(ac);
-  if(!audioResumePromise){
-    try{
-      audioResumePromise=Promise.resolve(ac.resume()).then(()=>{
-        return ac.state==='running'?ac:null;
-      }).catch(()=>null).finally(()=>{
-        audioResumePromise=null;
-      });
-    }catch(error){
-      audioResumePromise=null;
-      return Promise.resolve(null);
     }
-  }
-  return audioResumePromise;
+    if(ac.state!=='running'){
+      const resumeResult=ac.resume();
+      if(resumeResult&&typeof resumeResult.catch==='function')resumeResult.catch(()=>{});
+    }
+  }catch(error){}
 }
+
 function withAudio(callback){
   const ac=createAudioContext();
   if(!ac)return;
-  if(ac.state==='running'){callback(ac);return}
-  unlockAudio().then(active=>{
-    if(active&&soundEnabled)callback(active);
+  // Never wait for resume() inside movement/update logic. Audio nodes can be
+  // scheduled synchronously; iOS will render them once the context is active.
+  try{callback(ac)}catch(error){}
+}
+function tone(freq,duration,type='square',volume=.035,slideTo=null,delay=0){
+  withAudio(ac=>{
+    const start=ac.currentTime+delay;
+    const osc=ac.createOscillator(),env=ac.createGain();
+    osc.type=type;osc.frequency.setValueAtTime(freq,start);
+    if(slideTo&&slideTo>0)osc.frequency.exponentialRampToValueAtTime(slideTo,start+duration);
+    env.gain.setValueAtTime(.0001,start);
+    env.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.012);
+    env.gain.exponentialRampToValueAtTime(.0001,start+duration);
+    osc.connect(env);env.connect(ac.destination);
+    osc.start(start);osc.stop(start+duration+.025);
+  });
+}
+function noise(duration,volume=.08,cutoff=1200,delay=0){
+  withAudio(ac=>{
+    if(!noiseBuffer)return;
+    const start=ac.currentTime+delay;
+    const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),env=ac.createGain();
+    src.buffer=noiseBuffer;filter.type='lowpass';filter.frequency.setValueAtTime(cutoff,start);
+    env.gain.setValueAtTime(.0001,start);
+    env.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),start+.008);
+    env.gain.exponentialRampToValueAtTime(.0001,start+duration);
+    src.connect(filter);filter.connect(env);env.connect(ac.destination);
+    src.start(start);src.stop(start+duration+.02);
   });
 }
 function playTestSound(){
   const ac=createAudioContext();
   if(!ac)return;
-  // Called only from the explicit TESTAR SOM button, so the audible
-  // test tones are started directly inside the user's tap handler.
   unlockAudio();
   const base=ac.currentTime;
   [660,880,1047].forEach((freq,index)=>{
     const start=base+index*.18,osc=ac.createOscillator(),gain=ac.createGain();
-    osc.type='sine';
-    osc.frequency.setValueAtTime(freq,start);
+    osc.type='sine';osc.frequency.setValueAtTime(freq,start);
     gain.gain.setValueAtTime(.0001,start);
     gain.gain.exponentialRampToValueAtTime(.16,start+.012);
     gain.gain.exponentialRampToValueAtTime(.0001,start+.14);
