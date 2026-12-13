@@ -470,12 +470,14 @@ function update(dt){
       if(cat.x===p.x&&cat.y===p.y){p.melting=true;p.meltTime=0;score+=250;sfxCapture();toast='PLOFT! +250';toastTimer=1.1}
     }
   }
+  // Winning takes priority over the boss as soon as every penguin has been caught.
+  if(penguins.every(p=>!p.alive||p.melting)){boss=null;endGame('win');return}
   updateHearts(dt);
   updateBoss(dt);
   if(mode!=='play')return;
   if(toastTimer>0)toastTimer-=dt;
   if(elapsed-lastSecond>=1){lastSecond=Math.floor(elapsed);updateHud()}
-  if(!boss&&penguins.every(p=>!p.alive))endGame('win')
+  if(penguins.every(p=>!p.alive||p.melting)){boss=null;endGame('win')}
 }
 function drawWall(x,y){
  const px=x*TILE,py=y*TILE;
