@@ -12,7 +12,8 @@ body{display:grid;place-items:center;padding:22px;font-family:ui-monospace,SFMon
 .hud{height:62px;display:flex;align-items:center;justify-content:space-between;padding:7px 18px;background:#1c2b36;border-bottom:2px solid #0b141b}
 .hud div{display:flex;flex-direction:column;gap:3px;min-width:100px}
 .hud .middle{text-align:center}.hud .right{text-align:right}.hud .lives{text-align:center;align-items:center}
-#lives{color:#f07875;font-size:18px;letter-spacing:.08em;white-space:nowrap}
+#lives{color:#f07875;font-size:15px;letter-spacing:0;white-space:normal;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 1px;line-height:.9;max-width:155px}
+#lives .heart,#lives .empty{display:inline-block}
 #lives .empty{color:#586b75}
 .hud small{font-size:9px;letter-spacing:.14em;color:#9db4b5}
 .hud strong{font-size:19px;color:#f5f0df;letter-spacing:.06em}
@@ -36,7 +37,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:12px;pa
 #sound-toggle[aria-pressed="false"]{color:#9ca9a5;border-color:#3c4b53}
 #audio-test{border:1px solid #ef8b52;border-radius:4px;background:#3c2c29;color:#ffe7d4;padding:6px 9px;font:600 9px ui-monospace,monospace;letter-spacing:.08em;white-space:nowrap}
 #sound-toggle:active{background:#ef8b52;color:#15202a}
-@media(max-width:650px){body{padding:6px}.cabinet{padding:8px}.masthead{padding:2px 3px 10px}.edition{font-size:8px}.hud{height:52px;padding:5px 9px}.hud div{min-width:76px}.hud small{font-size:7px}.hud strong{font-size:15px}.controls{display:flex}footer{font-size:7px;flex-wrap:wrap}#sound-toggle,#audio-test{font-size:8px;padding:6px}}
+@media(max-width:650px){#lives{font-size:12px;max-width:92px}.hud .lives{min-width:80px}body{padding:6px}.cabinet{padding:8px}.masthead{padding:2px 3px 10px}.edition{font-size:8px}.hud{height:52px;padding:5px 9px}.hud div{min-width:76px}.hud small{font-size:7px}.hud strong{font-size:15px}.controls{display:flex}footer{font-size:7px;flex-wrap:wrap}#sound-toggle,#audio-test{font-size:8px;padding:6px}}
 @media (pointer:coarse), (max-width:760px){.controls{display:flex}.controls button{width:clamp(54px,8vw,68px);height:clamp(50px,7.5vw,62px);font-size:23px}}
 
 .music-controls{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:10px 12px;background:#12202a;border-top:1px solid #324754;color:#a9bbba;font-size:9px;letter-spacing:.1em}
