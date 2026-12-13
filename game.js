@@ -400,7 +400,7 @@ function heartSpawnPosition(){
 function spawnHeart(){
   if(lives>=3||hearts.length>0||heartsSpawned>=6)return false;
   const pos=heartSpawnPosition();if(!pos)return false;
-  hearts.push({x:pos.x,y:pos.y,state:'available',bornAt:elapsed,expiresAt:elapsed+15});
+  hearts.push({x:pos.x,y:pos.y,state:'available',bornAt:elapsed,expiresAt:elapsed+12});
   toast='UM CORAÇÃO APARECEU!';toastTimer=1.15;return true;
 }
 function pathBetween(sx,sy,tx,ty){
@@ -424,7 +424,7 @@ function nearestEgg(heart){
 }
 function beginBaby(heart){
   const nest=nearestEgg(heart);heart.path=pathBetween(nest.x,nest.y,heart.x,heart.y);
-  heart.state='hatching';heart.hatchAt=elapsed;heart.travel=Math.max(.8,Math.min(3,(heart.path.length-1)*.13));heart.pecked=false;
+  heart.state='hatching';heart.hatchAt=elapsed;heart.travel=3;heart.pecked=false;
 }
 function updateHearts(dt){
   if(!heartModeActive&&lives<=3)heartModeActive=true;
@@ -433,7 +433,7 @@ function updateHearts(dt){
     if(heart.state==='hatching'){
       const age=elapsed-heart.hatchAt;
       if(!heart.pecked&&age>=heart.travel){heart.pecked=true;heart.peckAt=elapsed;sfxBabyPeck()}
-      if(heart.pecked&&elapsed-heart.peckAt>=.38)heart.remove=true;
+      if(heart.pecked&&elapsed-heart.peckAt>=.5)heart.remove=true;
     }
   }
   const hadHearts=hearts.length;
@@ -573,7 +573,7 @@ function draw(){
  if(mode==='title'&&!maze.length){makeMaze();cat={x:1,y:1,dir:'right'};penguins=[[19,15],[19,1],[1,15],[11,9]].map(([x,y],id)=>({x,y,id,alive:true,melting:false}));eggs=[]}
  drawMaze();
  for(const e of eggs)drawEgg(e);
- for(const h of hearts)if(h.state==='available')drawHeartPickup(h);
+ for(const h of hearts)drawHeartPickup(h);
  for(const p of penguins)if(p.alive)drawPenguin(p);
  for(const h of hearts)if(h.state==='hatching')drawBaby(h);
  drawBoss();
