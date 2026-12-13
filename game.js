@@ -430,16 +430,12 @@ window.addEventListener('keydown',e=>{
  const map={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
  if(map[k]){
    e.preventDefault();
-   if(!e.repeat){
-     unlockAudio();
-     queueMove(map[k]);
-   }
+   if(!e.repeat)queueMove(map[k]);
  }
 });
 // Touch controls: one pointer press moves exactly one tile.
 document.querySelectorAll('[data-dir]').forEach(button=>{
  button.addEventListener('pointerdown',e=>{
-   unlockAudio();
    e.preventDefault();
    queueMove(button.dataset.dir);
  });
@@ -448,7 +444,6 @@ document.querySelectorAll('[data-dir]').forEach(button=>{
 // Swipe anywhere on the board to move one tile in that direction.
 let swipeStart=null;
 canvas.addEventListener('pointerdown',e=>{
- unlockAudio();
  if(mode!=='play')return;
  swipeStart={x:e.clientX,y:e.clientY};
 });
