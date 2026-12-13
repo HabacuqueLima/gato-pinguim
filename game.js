@@ -8,6 +8,11 @@ const livesEl=document.getElementById('lives');
 const overlay=document.getElementById('overlay');
 const startButton=document.getElementById('start');
 const soundToggle=document.getElementById('sound-toggle');
+const bgMusic=document.getElementById('bg-music');
+const musicToggle=document.getElementById('music-toggle');
+const musicVolume=document.getElementById('music-volume');
+const musicStatus=document.getElementById('music-status');
+let musicEnabled=true;
 const COLS=21,ROWS=17,TILE=40,W=COLS*TILE,H=ROWS*TILE,TUNNEL_Y=8;
 const DIRS={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 const moveQueue=[];
@@ -143,10 +148,44 @@ function sfxEndGame(won){
   const notes=won?[523,659,784,1047]:[440,349,262,165];
   notes.forEach((f,i)=>tone(f,.24,won?'square':'triangle',won?.085:.095,null,i*.18));
 }
+function startMusic(){
+  if(!bgMusic||!musicEnabled)return;
+  bgMusic.volume=musicVolume?Number(musicVolume.value)/100:.35;
+  const playPromise=bgMusic.play();
+  if(playPromise&&typeof playPromise.then==='function'){
+    playPromise.then(()=>{
+      if(musicStatus)musicStatus.textContent='TRILHA EM LOOP';
+    }).catch(()=>{
+      if(musicStatus)musicStatus.textContent='TOQUE EM MÚSICA PARA LIBERAR';
+    });
+  }
+}
+function stopMusic(){
+  if(bgMusic)bgMusic.pause();
+}
+if(bgMusic){
+  bgMusic.addEventListener('error',()=>{
+    if(musicStatus)musicStatus.textContent='MP3 NÃO ENCONTRADO';
+  });
+}
+if(musicToggle){
+  musicToggle.addEventListener('click',()=>{
+    musicEnabled=!musicEnabled;
+    musicToggle.textContent=musicEnabled?'♫ MÚSICA: ON':'♫ MÚSICA: OFF';
+    musicToggle.setAttribute('aria-pressed',String(musicEnabled));
+    if(musicEnabled)startMusic();else stopMusic();
+  });
+}
+if(musicVolume){
+  musicVolume.addEventListener('input',()=>{
+    if(bgMusic)bgMusic.volume=Number(musicVolume.value)/100;
+  });
+}
 function startGame(){
   unlockAudio();
   reset();
   sfxStart();
+  startMusic();
 }
 if(soundToggle){
   soundToggle.addEventListener('click',()=>{
@@ -226,6 +265,7 @@ function updateHud(){
 }
 function endGame(result){
   mode=result;
+  stopMusic();
   sfxEndGame(result==='win');
   moveQueue.length=0;
   overlay.classList.remove('hidden');
