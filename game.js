@@ -349,7 +349,7 @@ function moveCat(name){
   sfxMove();
   if(pellets[ny][nx]){pellets[ny][nx]=false;score+=10}
   if(!boss&&!pellets.some(row=>row.some(Boolean)))spawnBoss();
-  const heart=hearts.find(h=>h.state==='available'&&h.x===nx&&h.y===ny);
+  const heart=hearts.find(h=>(h.state==='available'||(h.state==='hatching'&&!h.pecked))&&h.x===nx&&h.y===ny);
   if(heart){hearts=hearts.filter(h=>h!==heart);if(lives<7){lives=Math.min(7,lives+1);updateHud();toast='CORAÇÃO! +1 VIDA';sfxHeart()}heartSpawnTimer=1.0;toastTimer=1.1}
   const prey=penguinAt(nx,ny);
   if(prey){prey.melting=true;prey.meltTime=0;score+=250;sfxCapture();toast='PLOFT! +250';toastTimer=1.1}
