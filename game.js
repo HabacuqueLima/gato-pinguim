@@ -16,7 +16,7 @@ let musicEnabled=true;
 const COLS=21,ROWS=17,TILE=40,W=COLS*TILE,H=ROWS*TILE,TUNNEL_Y=8;
 const DIRS={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
 const moveQueue=[];
-let maze=[],pellets=[],eggs=[],eggNests=[],penguins=[],cat=null,hearts=[];
+let maze=[],pellets=[],eggs=[],eggNests=[],penguins=[],cat=null,hearts=[],boss=null,bossCaught=false;
 let mode='title',score=0,lives=7,elapsed=0,lastFrame=0,toast='',toastTimer=0;
 let heartModeActive=false,heartsSpawned=0,heartSpawnTimer=0;
 let lastSecond=-1;
@@ -252,7 +252,7 @@ function nextCell(x,y,direction){
 function eggAt(x,y){return eggs.find(e=>e.x===x&&e.y===y)}
 function penguinAt(x,y){return penguins.find(p=>p.alive&&!p.melting&&p.x===x&&p.y===y)}
 function reset(){
-  makeMaze();eggs=[];eggNests=[];hearts=[];heartsSpawned=0;heartModeActive=false;heartSpawnTimer=0;moveQueue.length=0;score=0;lives=7;elapsed=0;lastSecond=-1;toast='';toastTimer=0;
+  makeMaze();eggs=[];eggNests=[];hearts=[];heartsSpawned=0;heartModeActive=false;heartSpawnTimer=0;boss=null;bossCaught=false;moveQueue.length=0;score=0;lives=7;elapsed=0;lastSecond=-1;toast='';toastTimer=0;
   cat={x:1,y:1,dir:'right',moveTimer:0,blockedTimer:0};
   const starts=[[19,15],[19,1],[1,15],[11,9]];
   penguins=starts.map(([x,y],i)=>({x,y,id:i,alive:true,melting:false,meltTime:0,moveTimer:.18+i*.07,eggTimer:2.8+i*.55,prevX:x,prevY:y,dir:'left'}));
@@ -263,8 +263,9 @@ function updateHud(){
   remainingEl.textContent=String(penguins.filter(p=>p.alive).length).padStart(2,'0');
   const m=Math.floor(elapsed/60),s=Math.floor(elapsed%60);
   timeEl.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
-  livesEl.innerHTML='<span class="heart">♥</span>'.repeat(Math.min(13,lives))+'<span class="empty">♡</span>'.repeat(Math.max(0,13-lives));
-  livesEl.setAttribute('aria-label',lives+' vidas restantes');
+  const shownLives=Math.max(0,Math.min(7,lives));
+  livesEl.innerHTML='<span class="heart">♥</span>'.repeat(shownLives)+'<span class="empty">♡</span>'.repeat(7-shownLives);
+  livesEl.setAttribute('aria-label',shownLives+' de 7 vidas');
 }
 function endGame(result){
   mode=result;
@@ -275,7 +276,7 @@ function endGame(result){
   const won=result==='win';
   overlay.innerHTML='<div class="stamp">'+(won?'MISSÃO CUMPRIDA':'FIM DE JOGO')+'</div>'+
     '<h1>'+(won?'QUE BANQUETE!':'SEM VIDAS!')+'</h1>'+
-    '<p>'+(won?'Todos os pinguins foram capturados.':'O gato perdeu suas sete vidas nos ovos dos pinguins.')+
+    '<p>'+(won?'Todos os pinguins foram capturados.':(bossCaught?'O pinguim gigante comeu o gato.':'O gato perdeu suas vidas nos ovos dos pinguins.'))+
     '<br>Pontuação: '+String(score).padStart(5,'0')+' · Tempo: '+timeEl.textContent+'</p>'+
     '<button id="restart">JOGAR DE NOVO</button>'+
     '<div class="instructions">O LABIRINTO MUDA A CADA PARTIDA</div>';
@@ -296,12 +297,40 @@ function distanceMap(sx,sy){
   }
   return dist;
 }
+function spawnBoss(){
+  if(boss)return;
+  const dist=distanceMap(cat.x,cat.y),spots=[];
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+    if(maze[y][x]!==0||(x===cat.x&&y===cat.y)||penguinAt(x,y)||eggAt(x,y))continue;
+    spots.push({x,y,d:dist[y][x]});
+  }
+  spots.sort((a,b)=>b.d-a.d);
+  const spot=spots[0]||{x:COLS-2,y:ROWS-2};
+  boss={x:spot.x,y:spot.y,moveTimer:1.0,prevX:spot.x,prevY:spot.y};
+  toast='O CHEFÃO CHEGOU!';toastTimer=2;
+}
+function updateBoss(dt){
+  if(!boss||mode!=='play')return;
+  boss.moveTimer-=dt;if(boss.moveTimer>0)return;
+  const dist=distanceMap(cat.x,cat.y),options=[];
+  for(const dir of Object.keys(DIRS)){
+    const next=nextCell(boss.x,boss.y,dir);if(!next)continue;
+    options.push({x:next.x,y:next.y,d:dist[next.y][next.x],dir});
+  }
+  options.sort((a,b)=>a.d-b.d);
+  if(options.length){
+    const next=options[0];boss.prevX=boss.x;boss.prevY=boss.y;boss.x=next.x;boss.y=next.y;
+  }
+  boss.moveTimer=.95;
+  if(boss.x===cat.x&&boss.y===cat.y){bossCaught=true;endGame('lose')}
+}
 function moveCat(name){
   if(!name||!DIRS[name])return;
   // One input advances exactly one cell. The tunnel wraps at the screen edges.
   const next=nextCell(cat.x,cat.y,name);
   if(!next)return;
   const nx=next.x,ny=next.y;
+  if(boss&&boss.x===nx&&boss.y===ny){bossCaught=true;endGame('lose');return}
   const egg=eggAt(nx,ny);
   if(egg&&!egg.cracked){
     if(egg.bumpedAt===null){
@@ -311,7 +340,7 @@ function moveCat(name){
       updateHud();
       sfxEggHit();
       sfxLifeLost();
-      toast='OVO! -1 VIDA';toastTimer=.9;
+      toast='';toastTimer=0;
       if(lives===0){endGame('lose');return}
     }
     return;
@@ -319,8 +348,9 @@ function moveCat(name){
   cat.x=nx;cat.y=ny;cat.dir=name;
   sfxMove();
   if(pellets[ny][nx]){pellets[ny][nx]=false;score+=10}
+  if(!boss&&!pellets.some(row=>row.some(Boolean)))spawnBoss();
   const heart=hearts.find(h=>h.state==='available'&&h.x===nx&&h.y===ny);
-  if(heart){hearts=hearts.filter(h=>h!==heart);if(lives<13){lives=Math.min(13,lives+1);updateHud();toast='CORAÇÃO! +1 VIDA';sfxHeart()}else toast='VIDAS NO MÁXIMO';toastTimer=1.1}
+  if(heart){hearts=hearts.filter(h=>h!==heart);if(lives<7){lives=Math.min(7,lives+1);updateHud();toast='CORAÇÃO! +1 VIDA';sfxHeart()}heartSpawnTimer=1.0;toastTimer=1.1}
   const prey=penguinAt(nx,ny);
   if(prey){prey.melting=true;prey.meltTime=0;score+=250;sfxCapture();toast='PLOFT! +250';toastTimer=1.1}
 }
@@ -357,7 +387,7 @@ function layEgg(p){
   eggs.push({x,y,laidAt:elapsed,expiresAt:elapsed+5,bumpedAt:null,cracked:false});
   eggNests.push({x,y});if(eggNests.length>40)eggNests.shift();p.lastEggNest={x,y};
   sfxEggLay();
-  toast='UM OVO NO CAMINHO';toastTimer=.85;
+  // Egg placement is intentionally silent on screen.
 }
 function heartSpawnPosition(){
   const ds=distanceMap(cat.x,cat.y);
@@ -368,7 +398,7 @@ function heartSpawnPosition(){
   return opts.length?opts[Math.floor(Math.random()*opts.length)]:null;
 }
 function spawnHeart(){
-  if(lives>=13)return false;
+  if(lives>=3||hearts.length>0||heartsSpawned>=6)return false;
   const pos=heartSpawnPosition();if(!pos)return false;
   hearts.push({x:pos.x,y:pos.y,state:'available',bornAt:elapsed,expiresAt:elapsed+15});
   toast='UM CORAÇÃO APARECEU!';toastTimer=1.15;return true;
@@ -397,14 +427,22 @@ function beginBaby(heart){
   heart.state='hatching';heart.hatchAt=elapsed;heart.travel=Math.max(.8,Math.min(3,(heart.path.length-1)*.13));heart.pecked=false;
 }
 function updateHearts(dt){
-  if(!heartModeActive&&lives<=3){heartModeActive=true;heartSpawnTimer=1.25}
-  if(!heartModeActive)return;
+  if(!heartModeActive&&lives<=3)heartModeActive=true;
   for(const heart of hearts){
     if(heart.state==='available'&&elapsed>=heart.expiresAt)beginBaby(heart);
-    if(heart.state==='hatching'){const age=elapsed-heart.hatchAt;if(!heart.pecked&&age>=heart.travel){heart.pecked=true;heart.peckAt=elapsed;sfxBabyPeck()}if(heart.pecked&&elapsed-heart.peckAt>=.38)heart.remove=true}
+    if(heart.state==='hatching'){
+      const age=elapsed-heart.hatchAt;
+      if(!heart.pecked&&age>=heart.travel){heart.pecked=true;heart.peckAt=elapsed;sfxBabyPeck()}
+      if(heart.pecked&&elapsed-heart.peckAt>=.38)heart.remove=true;
+    }
   }
-  hearts=hearts.filter(h=>!h.remove);heartSpawnTimer-=dt;
-  if(heartsSpawned<6&&heartSpawnTimer<=0){if(spawnHeart()){heartsSpawned++;heartSpawnTimer=7.5}else heartSpawnTimer=1}
+  const hadHearts=hearts.length;
+  hearts=hearts.filter(h=>!h.remove);
+  if(hadHearts&&hearts.length===0)heartSpawnTimer=1.0;
+  if(heartModeActive&&lives<3&&hearts.length===0&&heartsSpawned<6){
+    heartSpawnTimer-=dt;
+    if(heartSpawnTimer<=0&&spawnHeart()){heartsSpawned++;heartSpawnTimer=0}
+  }else if(lives>=3){heartSpawnTimer=0}
 }
 function update(dt){
   if(mode!=='play')return;
@@ -433,9 +471,11 @@ function update(dt){
     }
   }
   updateHearts(dt);
+  updateBoss(dt);
+  if(mode!=='play')return;
   if(toastTimer>0)toastTimer-=dt;
   if(elapsed-lastSecond>=1){lastSecond=Math.floor(elapsed);updateHud()}
-  if(penguins.every(p=>!p.alive))endGame('win')
+  if(!boss&&penguins.every(p=>!p.alive))endGame('win')
 }
 function drawWall(x,y){
  const px=x*TILE,py=y*TILE;
@@ -507,14 +547,27 @@ function drawHeartPickup(h){
   const x=h.x*TILE+20,y=h.y*TILE+20;
   ctx.save();ctx.translate(x,y);ctx.scale(1+Math.sin((elapsed-h.bornAt)*6)*.08,1);ctx.shadowColor='#e94f64';ctx.shadowBlur=10;ctx.fillStyle='#e65368';
   ctx.beginPath();ctx.moveTo(0,12);ctx.bezierCurveTo(-5,7,-16,-1,-13,-10);ctx.bezierCurveTo(-10,-18,-2,-17,0,-10);ctx.bezierCurveTo(3,-18,12,-18,14,-10);ctx.bezierCurveTo(17,-1,6,8,0,12);ctx.fill();
-  const left=Math.max(0,(h.expiresAt-elapsed)/15);ctx.shadowBlur=0;ctx.strokeStyle='#748d8d';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,18,-Math.PI/2,-Math.PI/2+Math.PI*2*left);ctx.stroke();ctx.restore();
+  ctx.shadowBlur=0;ctx.restore();
 }
 function drawSmallPenguin(x,y,pecking){
   ctx.save();ctx.translate(x,y);ctx.scale(.62,.62);ctx.fillStyle='#1c2832';ctx.beginPath();ctx.ellipse(0,1,12,16,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f7f2df';ctx.beginPath();ctx.ellipse(0,5,7,10,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e88a4d';ctx.beginPath();ctx.moveTo(8,-5);ctx.lineTo(pecking?20:17,pecking?1:-2);ctx.lineTo(8,1);ctx.fill();ctx.fillStyle='#e78b53';ctx.fillRect(-10,12,8,4);ctx.fillRect(3,12,8,4);ctx.restore();
 }
 function drawBaby(h){
   const age=elapsed-h.hatchAt,p=Math.min(1,age/h.travel),path=h.path,pos=p*(path.length-1),i=Math.min(path.length-1,Math.floor(pos)),a=path[i],b=path[Math.min(i+1,path.length-1)],f=i===path.length-1?0:pos-i;
+  if(age<.35)drawEgg({x:path[0].x,y:path[0].y,cracked:true});
   drawSmallPenguin((a.x+(b.x-a.x)*f)*TILE+20,(a.y+(b.y-a.y)*f)*TILE+20,h.pecked);
+}
+function drawBoss(){
+  if(!boss)return;
+  const x=boss.x*TILE+20,y=boss.y*TILE+20,pulse=1+Math.sin(elapsed*2.5)*.025;
+  ctx.save();ctx.translate(x,y);ctx.scale(2.05*pulse,2.05*pulse);
+  ctx.fillStyle='#e78b53';ctx.beginPath();ctx.ellipse(-7,14,5,3,0,0,Math.PI*2);ctx.ellipse(7,14,5,3,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#111d27';ctx.beginPath();ctx.ellipse(0,1,13,17,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#f7f2df';ctx.beginPath();ctx.ellipse(0,5,7.5,10.5,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#e88a4d';ctx.beginPath();ctx.moveTo(9,-5);ctx.lineTo(21,-1);ctx.lineTo(9,3);ctx.fill();
+  ctx.fillStyle='#f6f1df';ctx.fillRect(-6,-8,4,4);ctx.fillRect(3,-8,4,4);
+  ctx.fillStyle='#a72e36';ctx.fillRect(-5,-7,2,3);ctx.fillRect(4,-7,2,3);
+  ctx.restore();
 }
 function draw(){
  if(mode==='title'&&!maze.length){makeMaze();cat={x:1,y:1,dir:'right'};penguins=[[19,15],[19,1],[1,15],[11,9]].map(([x,y],id)=>({x,y,id,alive:true,melting:false}));eggs=[]}
@@ -523,6 +576,7 @@ function draw(){
  for(const h of hearts)if(h.state==='available')drawHeartPickup(h);
  for(const p of penguins)if(p.alive)drawPenguin(p);
  for(const h of hearts)if(h.state==='hatching')drawBaby(h);
+ drawBoss();
  drawCat();
  if(toastTimer>0){ctx.fillStyle='#142331dd';ctx.fillRect(220,12,400,35);ctx.fillStyle='#fff2d8';ctx.font='bold 13px monospace';ctx.textAlign='center';ctx.fillText(toast,420,35);ctx.textAlign='left'}
 }
